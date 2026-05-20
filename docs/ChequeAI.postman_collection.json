@@ -1,0 +1,151 @@
+{
+    "info": {
+      "name": "ChequeAI API Collection",
+      "description": "API contracts for ChequeAI system",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+  
+    "item": [
+  
+      {
+        "name": "Auth APIs",
+        "item": [
+  
+          {
+            "name": "Register",
+            "request": {
+              "method": "POST",
+              "url": "{{base_url}}/api/v1/auth/register"
+            }
+          },
+  
+          {
+            "name": "Login",
+            "request": {
+              "method": "POST",
+              "url": "{{base_url}}/api/v1/auth/login"
+            }
+          },
+  
+          {
+            "name": "Get Me",
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/api/v1/auth/me"
+            }
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "Cheque APIs",
+        "item": [
+  
+          {
+            "name": "Process Cheque",
+            "request": {
+              "method": "POST",
+              "url": "{{base_url}}/api/v1/cheques/process"
+            }
+          },
+  
+          {
+            "name": "Cheque History",
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/api/v1/cheques/history"
+            }
+          },
+  
+          {
+            "name": "Get Cheque By ID",
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/api/v1/cheques/:id"
+            }
+          },
+  
+          {
+            "name": "Cheque Stats",
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/api/v1/cheques/stats"
+            }
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "Account APIs",
+        "item": [
+  
+          {
+            "name": "Get My Account",
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/api/v1/accounts/my"
+            }
+          },
+  
+          {
+            "name": "Get Transactions",
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/api/v1/accounts/:id/transactions"
+            }
+          },
+  
+          {
+            "name": "Get Liens",
+            "request": {
+              "method": "GET",
+              "url": "{{base_url}}/api/v1/accounts/:id/liens"
+            }
+          }
+  
+        ]
+      },
+  
+      {
+        "name": "OCR APIs",
+        "item": [
+  
+          {
+            "name": "OCR Extract",
+            "request": {
+              "method": "POST",
+              "url": "http://localhost:8000/ocr/extract"
+            }
+          },
+  
+          {
+            "name": "OCR Health",
+            "request": {
+              "method": "GET",
+              "url": "http://localhost:8000/ocr/health"
+            }
+          },
+  
+          {
+            "name": "Agent Process",
+            "request": {
+              "method": "POST",
+              "url": "http://localhost:8000/agents/process"
+            }
+          },
+  
+          {
+            "name": "Health",
+            "request": {
+              "method": "GET",
+              "url": "http://localhost:8000/health"
+            }
+          }
+  
+        ]
+      }
+  
+    ]
+  }
