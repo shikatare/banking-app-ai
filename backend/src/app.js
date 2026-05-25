@@ -6,8 +6,8 @@ const rateLimit = require("express-rate-limit");
 const path = require("path");
 
 const authRoutes = require("./routes/auth.routes");
-const chequeRoutes = require("./routes/cheque.routes");
-const accountRoutes = require("./routes/account.routes");
+//const chequeRoutes = require("./routes/cheque.routes");
+///const accountRoutes = require("./routes/account.routes");
 const errorHandler = require("./middleware/errorHandler");
 
 const app = express();
@@ -32,8 +32,8 @@ app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
 
 // Routes
 app.use("/api/v1/auth", authRoutes);
-app.use("/api/v1/cheques", chequeRoutes);
-app.use("/api/v1/accounts", accountRoutes);
+//app.use("/api/v1/cheques", chequeRoutes);
+//app.use("/api/v1/accounts", accountRoutes);
 
 // Health check
 app.get("/health", (req, res) => {

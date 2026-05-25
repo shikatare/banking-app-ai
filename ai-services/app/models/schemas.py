@@ -1,6 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional, Any, Dict
-
+from typing import Optional
 
 class ExtractedChequeData(BaseModel):
     accountNumber: Optional[str] = None
@@ -14,7 +13,6 @@ class ExtractedChequeData(BaseModel):
     chequeNumber: Optional[str] = None
     bankName: Optional[str] = None
 
-
 class OCRResponse(BaseModel):
     success: bool
     extractedData: ExtractedChequeData
@@ -22,11 +20,9 @@ class OCRResponse(BaseModel):
     rawText: Optional[str] = None
     durationMs: Optional[int] = None
 
-
 class AgentResponse(BaseModel):
     success: bool
-    decision: str  # PAY | NO_PAY
+    decision: str
     confidence: float
     extractedData: ExtractedChequeData
     reasoning: Optional[str] = None
-    agentLog: Optional[str] = None
