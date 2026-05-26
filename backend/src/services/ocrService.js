@@ -4,60 +4,58 @@ const fs = require("fs");
 
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://localhost:8000";
 
-/**
- * Send cheque image to FastAPI OCR service
- * Returns: { accountNumber, ifscCode, amount, date, payeeName, chequeNumber, confidence, ... }
- */
+const formatAiServiceError = (error, fallback) => {
+  const detail = error.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail.map((d) => d.msg || JSON.stringify(d)).join(", ");
+  }
+  if (detail && typeof detail === "object") return detail.message || JSON.stringify(detail);
+  return error.message || fallback;
+};
+
 const extractChequeData = async (imagePath) => {
   const startTime = Date.now();
-
   try {
     const formData = new FormData();
     formData.append("file", fs.createReadStream(imagePath));
 
     const response = await axios.post(`${AI_SERVICE_URL}/ocr/extract`, formData, {
-      headers: { ...formData.getHeaders() },
-      timeout: 30000, // 30 second timeout for OCR
+      headers: formData.getHeaders(),
+      timeout: 30000,
     });
 
-    return {
-      success: true,
-      data: response.data,
-      durationMs: Date.now() - startTime,
-    };
+    return { success: true, data: response.data, durationMs: Date.now() - startTime };
   } catch (error) {
-    const message = error.response?.data?.detail || error.message || "OCR service unavailable";
     return {
       success: false,
-      error: message,
+      error: formatAiServiceError(error, "OCR service unavailable"),
       durationMs: Date.now() - startTime,
     };
   }
 };
 
-/**
- * Call agentic pipeline (Phase 2 - CrewAI)
- */
 const processWithAgents = async (imagePath, accountId) => {
   const startTime = Date.now();
   try {
     const formData = new FormData();
     formData.append("file", fs.createReadStream(imagePath));
-    formData.append("account_id", accountId);
+    if (accountId && accountId !== "undefined" && accountId !== "null") {
+      formData.append("account_id", String(accountId));
+    }
 
     const response = await axios.post(`${AI_SERVICE_URL}/agents/process`, formData, {
-      headers: { ...formData.getHeaders() },
-      timeout: 120000, // 2 minute timeout for agents
+      headers: formData.getHeaders(),
+      timeout: 120000,
     });
 
+    return { success: true, data: response.data, durationMs: Date.now() - startTime };
+  } catch (error) {
     return {
-      success: true,
-      data: response.data,
+      success: false,
+      error: formatAiServiceError(error, "Agent pipeline unavailable"),
       durationMs: Date.now() - startTime,
     };
-  } catch (error) {
-    const message = error.response?.data?.detail || error.message;
-    return { success: false, error: message, durationMs: Date.now() - startTime };
   }
 };
 

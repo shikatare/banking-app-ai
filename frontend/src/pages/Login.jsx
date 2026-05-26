@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getApiError } from "../services/api";
 import toast from "react-hot-toast";
 
 export default function Login() {
@@ -17,7 +18,7 @@ export default function Login() {
       toast.success("Welcome back!");
       navigate("/dashboard");
     } catch (err) {
-      toast.error(err.response?.data?.message || "Login failed");
+      toast.error(getApiError(err));
     } finally {
       setLoading(false);
     }
@@ -73,11 +74,9 @@ export default function Login() {
           </Link>
         </p>
 
-        {/* Demo credentials */}
-        <div className="mt-6 p-3 bg-gray-50 rounded-lg border border-gray-200">
-          <p className="text-xs text-gray-500 font-medium mb-1">Demo credentials</p>
-          <p className="text-xs text-gray-600 font-mono">demo@cheque.ai / demo123</p>
-        </div>
+        <p className="mt-6 text-center text-xs text-gray-400">
+          Demo: demo@cheque.ai / demo123
+        </p>
       </div>
     </div>
   );

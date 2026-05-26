@@ -2,13 +2,11 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const Account = require("../models/Account");
 
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
+const generateToken = (id) =>
+  jwt.sign({ id }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || "7d",
   });
-};
 
-// POST /api/v1/auth/register
 const register = async (req, res) => {
   const { name, email, password, role } = req.body;
 
@@ -22,18 +20,17 @@ const register = async (req, res) => {
   const user = await User.create({
     name,
     email,
-    passwordHash: password, // Pre-save hook will hash it
-    role: role === "admin" ? "user" : role || "user", // Prevent self-assigning admin
+    passwordHash: password,
+    role: role === "admin" ? "user" : role || "user",
   });
 
-  // Auto-create a demo account for the user
   const accountNumber = `ACC${Date.now()}${Math.floor(Math.random() * 1000)}`;
   await Account.create({
     userId: user._id,
     accountNumber,
     ifscCode: "DEMO0001234",
     holderName: name,
-    balancePaise: 500000 * 100, // ₹5,00,000 demo balance in paise
+    balancePaise: 500000 * 100,
     availableBalancePaise: 500000 * 100,
     accountType: "savings",
   });
@@ -42,7 +39,6 @@ const register = async (req, res) => {
   res.status(201).json({ success: true, token, user });
 };
 
-// POST /api/v1/auth/login
 const login = async (req, res) => {
   const { email, password } = req.body;
 
@@ -59,7 +55,6 @@ const login = async (req, res) => {
   res.json({ success: true, token, user });
 };
 
-// GET /api/v1/auth/me
 const getMe = async (req, res) => {
   const account = await Account.findOne({ userId: req.user._id });
   res.json({ success: true, user: req.user, account });

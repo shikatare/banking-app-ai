@@ -1,17 +1,10 @@
-# ============================================================
-# SAFE VERSION: ai-services/app/services/ocr_service.py
-# This version handles all import errors gracefully.
-# If something fails, it tells you EXACTLY what to install.
-# ============================================================
-
 import re
 import time
 import io
 
-# ── Tesseract path — uncomment the line that matches your Mac ──
 import pytesseract
-# pytesseract.pytesseract.tesseract_cmd = '/usr/local/bin/tesseract'    # Intel Mac
-pytesseract.pytesseract.tesseract_cmd = '/opt/homebrew/bin/tesseract'  # M1/M2 Mac
+
+pytesseract.pytesseract.tesseract_cmd = "/opt/homebrew/bin/tesseract"
 
 try:
     from PIL import Image
@@ -25,7 +18,6 @@ except ImportError:
     raise RuntimeError("OpenCV not installed. Run: pip install opencv-python-headless numpy")
 
 
-# ── Words → Number converter ─────────────────────────────────
 _W = {
     'zero':0,'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'seven':7,
     'eight':8,'nine':9,'ten':10,'eleven':11,'twelve':12,'thirteen':13,
@@ -51,8 +43,6 @@ def _words_to_num(text: str):
 
 
 def extract_cheque_data(image_bytes: bytes):
-    """Main OCR function — returns OCRResponse pydantic model."""
-    # Import here to get clear error messages if files are missing
     try:
         from app.models.schemas import ExtractedChequeData, OCRResponse
     except ImportError as e:
@@ -65,7 +55,6 @@ def extract_cheque_data(image_bytes: bytes):
 
     start = time.time()
 
-    # ── Preprocess image ─────────────────────────────────────
     try:
         processed = preprocess_cheque_image(image_bytes)
         proc_bytes = img_to_bytes(processed)
@@ -73,7 +62,6 @@ def extract_cheque_data(image_bytes: bytes):
     except Exception as e:
         raise ValueError(f"Image preprocessing failed: {e}")
 
-    # ── Run Tesseract (try 4 configs, keep best) ─────────────
     configs = [
         "--oem 3 --psm 6",
         "--oem 3 --psm 4",
@@ -108,7 +96,6 @@ def extract_cheque_data(image_bytes: bytes):
 
 
 def _parse(text: str):
-    """Parse all cheque fields from raw OCR text."""
     try:
         from app.models.schemas import ExtractedChequeData
     except ImportError:
@@ -116,7 +103,6 @@ def _parse(text: str):
 
     up = text.upper()
 
-    # ── Account number ───────────────────────────────────────
     acct = None
     m = re.search(r'account\s*(?:no|number|num)?[\s:\.]*([A-Z]{0,3}\d{6,18})', text, re.I)
     if m: acct = m.group(1).strip()
@@ -127,7 +113,6 @@ def _parse(text: str):
         m = re.search(r'\b(\d{4}[\s\-]?\d{4}[\s\-]?\d{3,8})\b', text)
         if m: acct = m.group(1).replace(' ','').replace('-','')
 
-    # ── IFSC — fix OCR @ → 0 error ───────────────────────────
     ifsc = None
     m = re.search(r'ifsc[\s:]*([A-Z0-9@]{4}[0O@][A-Z0-9@]{6})', text, re.I)
     if m:
@@ -139,14 +124,12 @@ def _parse(text: str):
             raw = m.group(1)
             ifsc = raw[:4] + '0' + raw[5:]
 
-    # ── Amount — try Rs prefix, then words-to-number ─────────
     amount = None
     m = re.search(r'(?:rs\.?|₹|inr)\s*([0-9,]+(?:\.[0-9]{1,2})?)', text, re.I)
     if m:
         try: amount = float(m.group(1).replace(',',''))
         except: pass
     if not amount:
-        # Parse from "Twenty Five Thousand Only"
         m = re.search(
             r'rupees?\s*(?:\(in\s+words?\))?\s*:?\s*\n+\s*([A-Za-z][A-Za-z\s]+)',
             text, re.I)
@@ -161,7 +144,6 @@ def _parse(text: str):
             n = _words_to_num(m.group(1))
             if n and n > 0: amount = float(n)
     if not amount:
-        # Fallback: standalone numbers excluding cheque number
         cn = re.search(r'cheque\s*no[\s:]*(\d+)', text, re.I)
         cn_str = cn.group(1).lstrip('0') if cn else None
         for n in re.findall(r'\b(\d{3,8})\b', text):
@@ -171,7 +153,6 @@ def _parse(text: str):
                 if 100 <= v <= 10000000: amount = v; break
             except: continue
 
-    # ── Date ─────────────────────────────────────────────────
     date = None
     m = re.search(r'\b(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4})\b', text)
     if m: date = m.group(1)
@@ -181,7 +162,6 @@ def _parse(text: str):
             p = re.split(r'[\/\-]', m.group(1))
             if len(p)==3: date = f"{p[0]}/{p[1]}/20{p[2]}"
 
-    # ── Payee — text is on NEXT line after "Pay to:\n\n" ─────
     payee = None
     m = re.search(r'pay\s+to\s*:?\s*\n+\s*([A-Za-z][A-Za-z0-9\s&\.\-,\']{2,60})', text, re.I)
     if m:
@@ -194,14 +174,12 @@ def _parse(text: str):
             p = m.group(1).strip()
             if len(p) > 3: payee = p
 
-    # ── Amount in words ──────────────────────────────────────
     aiw = None
     m = re.search(r'rupees?\s*(?:\(in\s+words?\))?\s*:?\s*\n+\s*([A-Za-z][A-Za-z\s]+(?:only|thousand|lakh|crore)[A-Za-z\s]*)', text, re.I)
     if m:
         w = m.group(1).strip().split('\n')[0].strip()
         if len(w) > 5: aiw = w[:120]
 
-    # ── Cheque number ────────────────────────────────────────
     chq = None
     m = re.search(r'cheque\s*no[\s:\.]*(\d{4,8})', text, re.I)
     if m: chq = m.group(1)
@@ -209,7 +187,6 @@ def _parse(text: str):
         m = re.search(r'\b(\d{6})\b', text)
         if m: chq = m.group(1)
 
-    # ── MICR ─────────────────────────────────────────────────
     micr = None
     m = re.search(r'micr[\s:]*(\d{9})', text, re.I)
     if m: micr = m.group(1)
@@ -217,7 +194,6 @@ def _parse(text: str):
         m = re.search(r'\b(\d{9})\b', text)
         if m: micr = m.group(1)
 
-    # ── Bank name ────────────────────────────────────────────
     bank = None
     for b in ['STATE BANK OF INDIA','SBI','HDFC BANK','ICICI BANK','AXIS BANK',
               'PUNJAB NATIONAL BANK','PNB','BANK OF BARODA','CANARA BANK',

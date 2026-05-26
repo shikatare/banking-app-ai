@@ -1,21 +1,17 @@
-const mongoose = require("mongoose");
 const Account = require("../models/Account");
 const Transaction = require("../models/Transaction");
 
-/**
- * Verify account exists, is active, and has sufficient balance
- */
 const verifyBalance = async (accountNumber, amountRupees) => {
   const account = await Account.findOne({ accountNumber });
 
   if (!account) {
-    return { valid: false, reason: "ACCOUNT_NOT_FOUND", message: "Account number not found in system" };
+    return { valid: false, reason: "ACCOUNT_NOT_FOUND", message: "Account not found" };
   }
   if (account.status === "frozen") {
-    return { valid: false, reason: "ACCOUNT_FROZEN", message: "Account is currently frozen", account };
+    return { valid: false, reason: "ACCOUNT_FROZEN", message: "Account is frozen", account };
   }
   if (account.status === "closed") {
-    return { valid: false, reason: "ACCOUNT_CLOSED", message: "Account has been closed", account };
+    return { valid: false, reason: "ACCOUNT_CLOSED", message: "Account is closed", account };
   }
 
   const amountPaise = Math.round(amountRupees * 100);
@@ -23,7 +19,7 @@ const verifyBalance = async (accountNumber, amountRupees) => {
     return {
       valid: false,
       reason: "INSUFFICIENT_BALANCE",
-      message: `Insufficient balance. Available: ₹${account.availableBalance.toFixed(2)}, Required: ₹${amountRupees.toFixed(2)}`,
+      message: `Insufficient balance. Available ₹${account.availableBalance.toFixed(2)}, required ₹${amountRupees.toFixed(2)}`,
       account,
     };
   }
@@ -31,81 +27,58 @@ const verifyBalance = async (accountNumber, amountRupees) => {
   return { valid: true, account, amountPaise };
 };
 
-/**
- * Place a lien (hold) on the account — ATOMIC operation using MongoDB session
- */
 const placeLien = async (accountId, chequeId, amountPaise) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  const account = await Account.findOneAndUpdate(
+    { _id: accountId, status: "active", availableBalancePaise: { $gte: amountPaise } },
+    { $inc: { availableBalancePaise: -amountPaise } },
+    { new: true }
+  );
+
+  if (!account) {
+    return { success: false, reason: "Balance changed during processing" };
+  }
+
+  const balanceAfter = account.availableBalancePaise;
+  const balanceBefore = balanceAfter + amountPaise;
 
   try {
-    const account = await Account.findById(accountId).session(session);
-
-    if (!account || account.availableBalancePaise < amountPaise) {
-      await session.abortTransaction();
-      return { success: false, reason: "Balance changed during processing" };
-    }
-
-    const balanceBefore = account.availableBalancePaise;
-    account.availableBalancePaise -= amountPaise;
-    await account.save({ session });
-
-    // Create lien transaction record
-    const lienTransaction = await Transaction.create(
-      [
-        {
-          accountId,
-          chequeId,
-          type: "lien_place",
-          amountPaise,
-          balanceBeforePaise: balanceBefore,
-          balanceAfterPaise: account.availableBalancePaise,
-          description: `Lien placed for cheque processing`,
-          status: "active",
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
-        },
-      ],
-      { session }
-    );
-
-    await session.commitTransaction();
-    return { success: true, lien: lienTransaction[0] };
+    const lien = await Transaction.create({
+      accountId,
+      chequeId,
+      type: "lien_place",
+      amountPaise,
+      balanceBeforePaise: balanceBefore,
+      balanceAfterPaise: balanceAfter,
+      description: "Cheque processing lien",
+      status: "active",
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    });
+    return { success: true, lien };
   } catch (error) {
-    await session.abortTransaction();
+    await Account.findByIdAndUpdate(accountId, { $inc: { availableBalancePaise: amountPaise } });
     throw error;
-  } finally {
-    session.endSession();
   }
 };
 
-/**
- * Release a lien (restore available balance)
- */
 const releaseLien = async (lienId) => {
-  const lien = await Transaction.findById(lienId);
-  if (!lien || lien.status !== "active") {
+  const lien = await Transaction.findOne({ _id: lienId, status: "active" });
+  if (!lien) {
     return { success: false, reason: "Lien not found or already released" };
   }
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  const account = await Account.findOneAndUpdate(
+    { _id: lien.accountId },
+    { $inc: { availableBalancePaise: lien.amountPaise } },
+    { new: true }
+  );
 
-  try {
-    const account = await Account.findById(lien.accountId).session(session);
-    account.availableBalancePaise += lien.amountPaise;
-    await account.save({ session });
-
-    lien.status = "released";
-    await lien.save({ session });
-
-    await session.commitTransaction();
-    return { success: true };
-  } catch (error) {
-    await session.abortTransaction();
-    throw error;
-  } finally {
-    session.endSession();
+  if (!account) {
+    return { success: false, reason: "Account not found" };
   }
+
+  lien.status = "released";
+  await lien.save();
+  return { success: true };
 };
 
 module.exports = { verifyBalance, placeLien, releaseLien };

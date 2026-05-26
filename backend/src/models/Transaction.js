@@ -9,17 +9,16 @@ const transactionSchema = new mongoose.Schema(
       enum: ["lien_place", "lien_release", "debit", "credit"],
       required: true,
     },
-    amountPaise: { type: Number, required: true }, // Always in paise
+    amountPaise: { type: Number, required: true },
     balanceBeforePaise: { type: Number, required: true },
     balanceAfterPaise: { type: Number, required: true },
     description: { type: String },
     status: { type: String, enum: ["active", "released", "settled"], default: "active" },
-    expiresAt: { type: Date }, // For liens - auto-expire after N days
+    expiresAt: { type: Date },
   },
   { timestamps: true }
 );
 
-// Virtual for amount in rupees
 transactionSchema.virtual("amount").get(function () {
   return this.amountPaise / 100;
 });

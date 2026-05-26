@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getApiError } from "../services/api";
 import toast from "react-hot-toast";
 
 export default function Register() {
@@ -18,10 +19,10 @@ export default function Register() {
     setLoading(true);
     try {
       await register(form.name, form.email, form.password);
-      toast.success("Account created! A demo bank account with ₹5,00,000 has been set up for you.");
+      toast.success("Account created");
       navigate("/dashboard");
     } catch (err) {
-      toast.error(err.response?.data?.message || "Registration failed");
+      toast.error(getApiError(err));
     } finally {
       setLoading(false);
     }

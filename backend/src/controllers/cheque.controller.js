@@ -1,14 +1,9 @@
-const path = require("path");
 const Cheque = require("../models/Cheque");
 const Account = require("../models/Account");
 const { extractChequeData, processWithAgents } = require("../services/ocrService");
-const { verifyBalance, placeLien } = require("../services/balanceService");
+const { placeLien } = require("../services/balanceService");
 const { makeDecision } = require("../services/decisionEngine");
 
-/**
- * POST /api/v1/cheques/process
- * Full pipeline: upload → OCR → verify → decide → lien → save
- */
 const processCheque = async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ success: false, message: "Cheque image is required" });
@@ -18,7 +13,6 @@ const processCheque = async (req, res) => {
   const processingSteps = [];
   const startTime = Date.now();
 
-  // Create initial cheque record
   const cheque = await Cheque.create({
     uploadedBy: req.user._id,
     imageUrl: `/uploads/${req.file.filename}`,
@@ -32,14 +26,12 @@ const processCheque = async (req, res) => {
   };
 
   try {
-    // ──────────────────────────────────────────────────
-    // STEP 1: OCR EXTRACTION
-    // ──────────────────────────────────────────────────
-    let extractedData, ocrConfidence;
+    let extractedData;
+    let ocrConfidence;
+    let agentResult = null;
 
     if (useAgents) {
-      // Phase 2: CrewAI agentic pipeline
-      const agentResult = await processWithAgents(req.file.path, req.body.accountId);
+      agentResult = await processWithAgents(req.file.path, req.body.accountId);
       if (!agentResult.success) {
         addStep("AGENT_PIPELINE", "failed", null, agentResult.error, agentResult.durationMs);
         await cheque.updateOne({ decision: "NO_PAY", decisionCode: "AGENT_FAILURE", processingSteps });
@@ -52,11 +44,18 @@ const processCheque = async (req, res) => {
           processingSteps,
         });
       }
+
       extractedData = agentResult.data.extractedData;
       ocrConfidence = agentResult.data.confidence;
-      addStep("AGENT_PIPELINE", "success", agentResult.data, null, agentResult.durationMs);
+
+      if (agentResult.data.agentSteps?.length) {
+        for (const s of agentResult.data.agentSteps) {
+          addStep(`AGENT_${s.agent}`, s.status, s.data, s.message, s.durationMs || 0);
+        }
+      } else {
+        addStep("AGENT_PIPELINE", "success", agentResult.data, null, agentResult.durationMs);
+      }
     } else {
-      // Phase 1: Standard OCR
       const ocrResult = await extractChequeData(req.file.path);
       if (!ocrResult.success) {
         addStep("OCR", "failed", null, ocrResult.error, ocrResult.durationMs);
@@ -82,14 +81,8 @@ const processCheque = async (req, res) => {
       addStep("OCR", "success", ocrResult.data, null, ocrResult.durationMs);
     }
 
-    // ──────────────────────────────────────────────────
-    // STEP 2: VALIDATE EXTRACTED FIELDS
-    // ──────────────────────────────────────────────────
     addStep("VALIDATION", "success", { fieldsExtracted: Object.keys(extractedData).length });
 
-    // ──────────────────────────────────────────────────
-    // STEP 3: FIND ACCOUNT
-    // ──────────────────────────────────────────────────
     let account = null;
     if (req.body.accountId) {
       account = await Account.findById(req.body.accountId);
@@ -103,15 +96,9 @@ const processCheque = async (req, res) => {
       addStep("ACCOUNT_LOOKUP", "failed", null, "Account not found");
     }
 
-    // ──────────────────────────────────────────────────
-    // STEP 4: DECISION ENGINE
-    // ──────────────────────────────────────────────────
     const decisionResult = makeDecision(extractedData, account, ocrConfidence);
     addStep("DECISION", "success", decisionResult);
 
-    // ──────────────────────────────────────────────────
-    // STEP 5: LIEN PLACEMENT (only if PAY)
-    // ──────────────────────────────────────────────────
     let lienId = null;
     if (decisionResult.decision === "PAY" && account) {
       const amountPaise = Math.round(parseFloat(extractedData.amount) * 100);
@@ -121,7 +108,6 @@ const processCheque = async (req, res) => {
         lienId = lienResult.lien._id;
         addStep("LIEN_PLACEMENT", "success", { lienId, amountPaise });
       } else {
-        // Lien failed (race condition) → downgrade to NO_PAY
         decisionResult.decision = "NO_PAY";
         decisionResult.code = "LIEN_FAILED";
         decisionResult.reason = lienResult.reason;
@@ -129,9 +115,6 @@ const processCheque = async (req, res) => {
       }
     }
 
-    // ──────────────────────────────────────────────────
-    // STEP 6: PERSIST FINAL RESULT
-    // ──────────────────────────────────────────────────
     await cheque.updateOne({
       accountId: account?._id,
       extractedData,
@@ -142,6 +125,14 @@ const processCheque = async (req, res) => {
       lienId,
       processingSteps,
       processedAt: new Date(),
+      ...(useAgents && {
+        agentLog: JSON.stringify({
+          mode: "agentic",
+          agentRecommendation: agentResult?.data?.decision,
+          agentCode: agentResult?.data?.decisionCode,
+          reasoning: agentResult?.data?.reasoning,
+        }),
+      }),
     });
 
     return res.status(200).json({
@@ -158,7 +149,6 @@ const processCheque = async (req, res) => {
       totalMs: Date.now() - startTime,
     });
   } catch (error) {
-    // Ensure cheque record is updated even on unexpected errors
     await cheque.updateOne({
       decision: "NO_PAY",
       decisionCode: "SYSTEM_ERROR",
@@ -166,11 +156,10 @@ const processCheque = async (req, res) => {
       processingSteps,
       processedAt: new Date(),
     });
-    throw error; // Let global error handler respond
+    throw error;
   }
 };
 
-// GET /api/v1/cheques/history
 const getChequeHistory = async (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
@@ -201,7 +190,6 @@ const getChequeHistory = async (req, res) => {
   });
 };
 
-// GET /api/v1/cheques/:id
 const getChequeById = async (req, res) => {
   const cheque = await Cheque.findOne({ _id: req.params.id, uploadedBy: req.user._id })
     .populate("accountId", "accountNumber holderName balance availableBalance")
@@ -214,7 +202,6 @@ const getChequeById = async (req, res) => {
   res.json({ success: true, data: cheque });
 };
 
-// GET /api/v1/cheques/stats
 const getChequeStats = async (req, res) => {
   const stats = await Cheque.aggregate([
     { $match: { uploadedBy: req.user._id } },

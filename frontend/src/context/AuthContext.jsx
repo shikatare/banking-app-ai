@@ -9,28 +9,37 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   const fetchMe = useCallback(async () => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setUser(null);
+      setAccount(null);
+      setLoading(false);
+      return;
+    }
+
     try {
       const { data } = await authAPI.getMe();
       setUser(data.user);
-      setAccount(data.account);
+      setAccount(data.account || null);
     } catch {
       localStorage.removeItem("token");
       setUser(null);
+      setAccount(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (localStorage.getItem("token")) fetchMe();
-    else setLoading(false);
+    fetchMe();
   }, [fetchMe]);
 
   const login = async (email, password) => {
     const { data } = await authAPI.login({ email, password });
     localStorage.setItem("token", data.token);
     setUser(data.user);
-    await fetchMe();
+    const me = await authAPI.getMe();
+    setAccount(me.data.account || null);
     return data;
   };
 
@@ -38,7 +47,8 @@ export const AuthProvider = ({ children }) => {
     const { data } = await authAPI.register({ name, email, password });
     localStorage.setItem("token", data.token);
     setUser(data.user);
-    await fetchMe();
+    const me = await authAPI.getMe();
+    setAccount(me.data.account || null);
     return data;
   };
 
@@ -49,7 +59,9 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, account, loading, login, register, logout, refreshMe: fetchMe }}>
+    <AuthContext.Provider
+      value={{ user, account, loading, login, register, logout, refreshMe: fetchMe }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -60,3 +72,4 @@ export const useAuth = () => {
   if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
   return ctx;
 };
+

@@ -4,36 +4,28 @@ from app.models.schemas import OCRResponse
 
 router = APIRouter()
 
+ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/tiff", "image/bmp"]
+
 
 @router.post("/extract", response_model=OCRResponse)
 async def extract_ocr(file: UploadFile = File(...)):
-    """
-    Extract cheque data from uploaded image using Tesseract OCR.
-    
-    - Accepts: JPEG, PNG, TIFF, BMP
-    - Returns: structured cheque fields + confidence score
-    """
-    allowed_types = ["image/jpeg", "image/jpg", "image/png", "image/tiff", "image/bmp"]
-    if file.content_type not in allowed_types:
-        raise HTTPException(status_code=400, detail=f"File type {file.content_type} not supported")
+    if file.content_type not in ALLOWED_TYPES:
+        raise HTTPException(status_code=400, detail=f"Unsupported file type: {file.content_type}")
 
     try:
         image_bytes = await file.read()
         if len(image_bytes) == 0:
-            raise HTTPException(status_code=400, detail="Empty file uploaded")
+            raise HTTPException(status_code=400, detail="Empty file")
 
-        result = extract_cheque_data(image_bytes)
-        return result
-
+        return extract_cheque_data(image_bytes)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"OCR processing failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"OCR failed: {str(e)}")
 
 
 @router.get("/health")
 async def health():
-    """Check Tesseract availability."""
     import pytesseract
     try:
         version = pytesseract.get_tesseract_version()

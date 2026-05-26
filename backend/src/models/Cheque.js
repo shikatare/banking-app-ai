@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const processingStepSchema = new mongoose.Schema(
   {
-    step: { type: String, required: true }, // "OCR", "VALIDATION", "BALANCE_CHECK", "LIEN", "DECISION"
+    step: { type: String, required: true },
     status: { type: String, enum: ["success", "failed", "skipped"], required: true },
     data: { type: mongoose.Schema.Types.Mixed },
     error: { type: String },
@@ -16,7 +16,7 @@ const extractedDataSchema = new mongoose.Schema(
   {
     accountNumber: { type: String },
     ifscCode: { type: String },
-    amount: { type: Number }, // In rupees for display
+    amount: { type: Number },
     amountInWords: { type: String },
     date: { type: String },
     payeeName: { type: String },
@@ -42,12 +42,12 @@ const chequeSchema = new mongoose.Schema(
       default: "PENDING",
     },
     decisionReason: { type: String },
-    decisionCode: { type: String }, // e.g., "INSUFFICIENT_BALANCE", "STALE_CHEQUE", "ACCOUNT_FROZEN"
+    decisionCode: { type: String },
     lienId: { type: mongoose.Schema.Types.ObjectId, ref: "Transaction" },
     processingSteps: [processingStepSchema],
     processingMode: { type: String, enum: ["standard", "agentic"], default: "standard" },
     processedAt: { type: Date },
-    agentLog: { type: String }, // Full CrewAI reasoning log
+    agentLog: { type: String },
   },
   { timestamps: true }
 );

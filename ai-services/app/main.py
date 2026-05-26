@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import ocr
+from app.routers import agents, ocr
 import os
 
 app = FastAPI(
@@ -18,10 +18,7 @@ app.add_middleware(
 )
 
 app.include_router(ocr.router, prefix="/ocr", tags=["OCR"])
-
-# Phase 2: Agentic AI router (uncomment when ready)
-# from app.routers import agents
-# app.include_router(agents.router, prefix="/agents", tags=["Agents"])
+app.include_router(agents.router, prefix="/agents", tags=["Agents"])
 
 
 @app.get("/health")
